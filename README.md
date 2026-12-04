@@ -120,23 +120,22 @@ table_df = table_client.load_as_polars(
 | Feature | `load_as_polars()` | `load_as_delta().scan()` | `load_as_delta().to_pyarrow_dataset()`¹ |
 | --- | --- | --- | --- |
 | [Deletion vectors](https://learn.microsoft.com/en-us/azure/databricks/tables/features/deletion-vectors) | ❌ | ✅ | ❌ |
-| [Column mapping](https://learn.microsoft.com/en-us/azure/databricks/tables/features/column-mapping) | ❌ | ✅ | ❌² |
-| [Checkpoint V2](https://learn.microsoft.com/en-us/azure/databricks/tables/features/checkpoint-v2) | ❌ | ✅ | ❌ |
+| [Column mapping](https://learn.microsoft.com/en-us/azure/databricks/tables/features/column-mapping) | ❌ | ✅ | ❌ |
+| [Checkpoint V2](https://learn.microsoft.com/en-us/azure/databricks/tables/features/checkpoint-v2) | ✅ | ✅ | ✅ |
 | [`TIMESTAMP_NTZ`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/data-types/timestamp-ntz-type) | ✅ | ✅ | ✅ |
 | [Type widening](https://learn.microsoft.com/en-us/azure/databricks/tables/features/type-widening) | ❌ | ❌ | ❌ |
 | [Catalog commits](https://learn.microsoft.com/en-us/azure/databricks/tables/features/catalog-commits) | ❌ | ❌ | ❌ |
 
-¹ Also `to_pyarrow_table()` and `to_pandas()`, which wrap it.  
-² Reads the columns as nulls instead of failing on tables with reader version 2.
+¹ Also `to_pyarrow_table()` and `to_pandas()`, which wrap it.
 
 ### Features that don't change the read protocol
 
 | Feature | `load_as_polars()` | `load_as_delta().scan()` | `load_as_delta().to_pyarrow_dataset()`¹ |
 | --- | --- | --- | --- |
-| [Liquid clustering](https://learn.microsoft.com/en-us/azure/databricks/tables/clustering) | ✅³ | ✅ | ✅³ |
+| [Liquid clustering](https://learn.microsoft.com/en-us/azure/databricks/tables/clustering) | ✅² | ✅ | ✅² |
 | [Z-ordering](https://learn.microsoft.com/en-us/azure/databricks/tables/data-skipping#what-is-z-ordering) | ✅ | ✅ | ✅ |
 
-³ Databricks turns on Checkpoint V2 for new liquid clustering tables. Create them with `'delta.checkpointPolicy' = 'classic'` to read them here.
+² Databricks turns on deletion vectors for new liquid clustering tables. Create them with `'delta.enableDeletionVectors' = 'false'` to read them here.
 
 ### What each reader returns
 

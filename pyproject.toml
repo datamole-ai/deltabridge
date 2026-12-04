@@ -13,13 +13,15 @@ requires-python = ">=3.11,<3.15"
 dependencies = [
     "azure-identity>=1.17.1",
     # Explicit floor (also pulled in by polars[deltalake], unpinned):
-    # deltalake 1.5.0 replayed the whole transaction log in
-    # update_incremental (delta-io/delta-rs#4276); the 1.5.1 fix
-    # introduced a memory regression (delta-io/delta-rs#4422) that was
-    # only fixed in 1.6.0. DeltaTable.scan(), which the README documents
-    # for tables with deletion vectors, column mapping or checkpoint V2,
-    # was added in 1.6.4.
-    "deltalake>=1.6.4",
+    # - 1.6.0 fixed log replay (delta-io/delta-rs#4276) and memory
+    #   (delta-io/delta-rs#4422) regressions in update_incremental
+    # - 1.6.4 added DeltaTable.scan() (deletion vectors, column mapping)
+    # - 1.7.0 added v2Checkpoint support to to_pyarrow_dataset()
+    #   (delta-io/delta-rs#4888), fixed column-mapping reader version 2
+    #   rejection (delta-io/delta-rs#4927, #5096), and skips
+    #   _last_checkpoint reads on no-op update_incremental()
+    #   (delta-io/delta-rs#5101)
+    "deltalake>=1.7.0",
     "polars[deltalake,pyarrow]>=1.14.0,<2.0.0"
 ]
 readme = "README.md"
