@@ -127,7 +127,7 @@ table_df = table_client.load_as_polars(
 | [Catalog commits](https://learn.microsoft.com/en-us/azure/databricks/tables/features/catalog-commits) | ❌ | ✅² | ❌ |
 
 ¹ Also `to_pyarrow_table()` and `to_pandas()`, which wrap it.  
-² Requires [Unity Catalog access](#unity-catalog-access-vended-credentials) (`AzureDatabricksDeltaClient`), not direct storage access. Refreshes rebuild the table snapshot rather than updating incrementally, so latency is higher than for regular tables.
+² Requires [Unity Catalog access](#unity-catalog-access-vended-credentials) (`AzureDatabricksDeltaClient`), not direct storage access, because the catalog is the source of truth for ratified commits. Refreshes currently rebuild the table snapshot rather than updating incrementally (a [delta-rs](https://github.com/delta-io/delta-rs) limitation), so latency is higher than for regular tables.
 
 ### Features that don't change the read protocol
 
