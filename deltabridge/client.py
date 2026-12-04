@@ -58,18 +58,18 @@ class DeltaTableClient:
         self._table_uri = table_uri
         self._storage_options_fn = storage_options_fn
         self._max_table_age = max_table_age
-        self._storage_options = self._storage_options_fn()
-        created_at = time.monotonic()
-        self._delta_table = self._create_delta_table(self._storage_options)
-        self._table_created_at = created_at
+        self._create_delta_table(self._storage_options_fn())
 
-    def _create_delta_table(
-        self, storage_options: dict[str, str]
-    ) -> DeltaTable:
-        return DeltaTable(
+    def _create_delta_table(self, storage_options: dict[str, str]) -> None:
+        created_at = time.monotonic()
+        self._delta_table = DeltaTable(
             self._table_uri,
             storage_options=storage_options,
         )
+        # Keep this sequence: update state only after DeltaTable() succeeds so
+        # a failed rebuild preserves prior state and retries on the next call.
+        self._table_created_at = created_at
+        self._storage_options = storage_options
 
     def _is_table_expired(self) -> bool:
         return (
@@ -86,11 +86,7 @@ class DeltaTableClient:
         ):
             # Storage options changed or internal credentials may be nearing
             # expiry -> recreate DeltaTable instance
-            created_at = time.monotonic()
-            delta_table = self._create_delta_table(refreshed_storage_options)
-            self._storage_options = refreshed_storage_options
-            self._delta_table = delta_table
-            self._table_created_at = created_at
+            self._create_delta_table(refreshed_storage_options)
         else:
             # Update table metadata using existing token
             self._delta_table.update_incremental()
