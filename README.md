@@ -132,8 +132,10 @@ table_df = table_client.load_as_polars(
 
 | Feature | `load_as_polars()` | `load_as_delta().scan()` | `load_as_delta().to_pyarrow_dataset()`¹ |
 | --- | --- | --- | --- |
-| [Liquid clustering](https://learn.microsoft.com/en-us/azure/databricks/tables/clustering) | ✅ | ✅ | ✅ |
+| [Liquid clustering](https://learn.microsoft.com/en-us/azure/databricks/tables/clustering) | ✅² | ✅ | ✅² |
 | [Z-ordering](https://learn.microsoft.com/en-us/azure/databricks/tables/data-skipping#what-is-z-ordering) | ✅ | ✅ | ✅ |
+
+² Databricks turns on deletion vectors for new liquid clustering tables. Create them with `'delta.enableDeletionVectors' = 'false'` to read them here.
 
 ### What each reader returns
 
