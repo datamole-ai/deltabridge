@@ -124,18 +124,19 @@ table_df = table_client.load_as_polars(
 | [Checkpoint V2](https://learn.microsoft.com/en-us/azure/databricks/tables/features/checkpoint-v2) | ✅ | ✅ | ✅ |
 | [`TIMESTAMP_NTZ`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/data-types/timestamp-ntz-type) | ✅ | ✅ | ✅ |
 | [Type widening](https://learn.microsoft.com/en-us/azure/databricks/tables/features/type-widening) | ❌ | ❌ | ❌ |
-| [Catalog commits](https://learn.microsoft.com/en-us/azure/databricks/tables/features/catalog-commits) | ❌ | ❌ | ❌ |
+| [Catalog commits](https://learn.microsoft.com/en-us/azure/databricks/tables/features/catalog-commits) | ❌ | ✅² | ❌ |
 
-¹ Also `to_pyarrow_table()` and `to_pandas()`, which wrap it.
+¹ Also `to_pyarrow_table()` and `to_pandas()`, which wrap it.  
+² Requires [Unity Catalog access](#unity-catalog-access-vended-credentials) (`AzureDatabricksDeltaClient`), not direct storage access. Refreshes rebuild the table snapshot rather than updating incrementally, so latency is higher than for regular tables.
 
 ### Features that don't change the read protocol
 
 | Feature | `load_as_polars()` | `load_as_delta().scan()` | `load_as_delta().to_pyarrow_dataset()`¹ |
 | --- | --- | --- | --- |
-| [Liquid clustering](https://learn.microsoft.com/en-us/azure/databricks/tables/clustering) | ✅² | ✅ | ✅² |
+| [Liquid clustering](https://learn.microsoft.com/en-us/azure/databricks/tables/clustering) | ✅³ | ✅ | ✅³ |
 | [Z-ordering](https://learn.microsoft.com/en-us/azure/databricks/tables/data-skipping#what-is-z-ordering) | ✅ | ✅ | ✅ |
 
-² Databricks turns on deletion vectors for new liquid clustering tables. Create them with `'delta.enableDeletionVectors' = 'false'` to read them here.
+³ Databricks turns on deletion vectors for new liquid clustering tables. Create them with `'delta.enableDeletionVectors' = 'false'` to read them here.
 
 ### What each reader returns
 

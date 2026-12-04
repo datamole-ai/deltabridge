@@ -1,16 +1,22 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Any
 
 from azure.core import PipelineClient
-from azure.core.credentials import TokenCredential
+from azure.core.credentials import AccessToken, TokenCredential
 from azure.core.pipeline.policies import BearerTokenCredentialPolicy
 from azure.core.rest import HttpRequest
 from azure.identity import ChainedTokenCredential, DefaultAzureCredential
 
 from deltabridge.client import DeltaTableClient
+
+# Application ID of Azure Databricks
+_DATABRICKS_SCOPE = '2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default'
+# Databricks vends 1-hour SAS tokens internally for uc:// tables without
+# exposing expiration_time; rebuild 5 minutes before expiry.
+_CATALOG_MANAGED_MAX_TABLE_AGE = timedelta(minutes=55)
 
 
 class AzureDatabricksDeltaClient:
@@ -30,14 +36,16 @@ class AzureDatabricksDeltaClient:
         workspace_url: str,
         credential: TokenCredential | ChainedTokenCredential | None = None,
     ):
-        self._api_url = f'{workspace_url.rstrip("/")}/api/2.1/unity-catalog'
+        self._workspace_url = workspace_url.rstrip('/')
+        self._api_url = f'{self._workspace_url}/api/2.1/unity-catalog'
+        self._credential = credential or DefaultAzureCredential()
+        self._token_obj: AccessToken | None = None
         self._client = PipelineClient(
             base_url=workspace_url,
             per_retry_policies=[
                 BearerTokenCredentialPolicy(
-                    credential or DefaultAzureCredential(),
-                    # Application ID of Azure Databricks
-                    '2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default',
+                    self._credential,
+                    _DATABRICKS_SCOPE,
                 )
             ],
         )
@@ -59,12 +67,36 @@ class AzureDatabricksDeltaClient:
             A table client for the given table.
         """
         table = self._request('GET', f'tables/{table_name}')
+        properties = table.get('properties') or {}
+        if properties.get('delta.feature.catalogManaged') == 'supported':
+            return DeltaTableClient(
+                table_uri=f'uc://{table_name}',
+                storage_options_fn=self._get_uc_storage_options,
+                max_table_age=_CATALOG_MANAGED_MAX_TABLE_AGE,
+            )
         return DeltaTableClient(
             table_uri=table['storage_location'],
             storage_options_fn=partial(
                 self._get_storage_options, table['table_id']
             ),
         )
+
+    def _get_token(self) -> AccessToken:
+        """Return a cached Databricks token, refreshing near expiry."""
+        # 5 minutes before expiry, matching vended credential refresh buffer
+        if (
+            self._token_obj is None
+            or self._token_obj.expires_on - 300 <= datetime.now().timestamp()
+        ):
+            self._token_obj = self._credential.get_token(_DATABRICKS_SCOPE)
+        return self._token_obj
+
+    def _get_uc_storage_options(self) -> dict[str, str]:
+        """Get Unity Catalog storage options for catalog-managed tables."""
+        return {
+            'databricks_host': self._workspace_url,
+            'databricks_token': self._get_token().token,
+        }
 
     def _get_credentials(self, table_id: str) -> dict[str, Any]:
         return self._request(

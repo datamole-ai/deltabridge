@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+from datetime import timedelta
 from enum import StrEnum
 from typing import Any, Callable
 
@@ -38,17 +40,28 @@ class DeltaTableClient:
         Function which returns the storage options for the Delta table.
         Storage options typically include an access token for the storage
         in which the Delta table is stored.
+    max_table_age: timedelta | None
+        Optional maximum age of the underlying `DeltaTable` instance before
+        it is recreated on refresh even when `storage_options` are unchanged.
+        Useful when `DeltaTable` caches internal credentials whose expiry is
+        not visible in `storage_options` (e.g. `uc://` vended credentials).
     """
 
     def __init__(
         self,
         table_uri: str,
         storage_options_fn: Callable[[], dict[str, str]],
+        max_table_age: timedelta | None = None,
     ):
+        if max_table_age is not None and max_table_age <= timedelta(0):
+            raise ValueError('max_table_age must be positive.')
         self._table_uri = table_uri
         self._storage_options_fn = storage_options_fn
+        self._max_table_age = max_table_age
         self._storage_options = self._storage_options_fn()
+        created_at = time.monotonic()
         self._delta_table = self._create_delta_table(self._storage_options)
+        self._table_created_at = created_at
 
     def _create_delta_table(
         self, storage_options: dict[str, str]
@@ -58,13 +71,26 @@ class DeltaTableClient:
             storage_options=storage_options,
         )
 
+    def _is_table_expired(self) -> bool:
+        return (
+            self._max_table_age is not None
+            and time.monotonic() - self._table_created_at
+            >= self._max_table_age.total_seconds()
+        )
+
     def _refresh_table(self) -> None:
         refreshed_storage_options = self._storage_options_fn()
-        if self._storage_options != refreshed_storage_options:
-            # The storage options have changed -> recreate DeltaTable instance
+        if (
+            self._storage_options != refreshed_storage_options
+            or self._is_table_expired()
+        ):
+            # Storage options changed or internal credentials may be nearing
+            # expiry -> recreate DeltaTable instance
+            created_at = time.monotonic()
             delta_table = self._create_delta_table(refreshed_storage_options)
             self._storage_options = refreshed_storage_options
             self._delta_table = delta_table
+            self._table_created_at = created_at
         else:
             # Update table metadata using existing token
             self._delta_table.update_incremental()

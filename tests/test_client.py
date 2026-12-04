@@ -1,5 +1,5 @@
 import tempfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -220,4 +220,81 @@ def test_storage_options_rotation_failed_rebuild(temp_delta_table_uri, mocker):
     result = client.load_as_delta()
     assert result is new_table
     assert client._storage_options == {'token': 'new'}
+    assert client._create_delta_table.call_count == 2
+
+
+@pytest.mark.parametrize(
+    'invalid_age',
+    [timedelta(0), timedelta(seconds=-1)],
+)
+def test_max_table_age_rejects_non_positive(temp_delta_table_uri, invalid_age):
+    with pytest.raises(ValueError):
+        DeltaTableClient(
+            table_uri=temp_delta_table_uri,
+            storage_options_fn=lambda: {},
+            max_table_age=invalid_age,
+        )
+
+
+def test_max_table_age_rebuilds_when_expired(temp_delta_table_uri, mocker):
+    now = 100.0
+    mocker.patch('deltabridge.client.time.monotonic', side_effect=lambda: now)
+    client = DeltaTableClient(
+        table_uri=temp_delta_table_uri,
+        storage_options_fn=lambda: {'token': 'same'},
+        max_table_age=timedelta(seconds=60),
+    )
+    original_table = client._delta_table
+    rebuilt_table = mocker.Mock(spec=DeltaTable)
+    mocker.patch.object(
+        client, '_create_delta_table', return_value=rebuilt_table
+    )
+    update_spy = mocker.spy(original_table, 'update_incremental')
+
+    # Before max_table_age: incremental update, no rebuild
+    now = 159.0
+    assert client.load_as_delta() is original_table
+    update_spy.assert_called_once()
+    client._create_delta_table.assert_not_called()
+
+    # At max_table_age: rebuild even with identical storage_options
+    now = 160.0
+    assert client.load_as_delta() is rebuilt_table
+    client._create_delta_table.assert_called_once_with({'token': 'same'})
+
+    # After rebuild, age resets from t=160.0
+    now = 219.0
+    assert client.load_as_delta() is rebuilt_table
+    rebuilt_table.update_incremental.assert_called_once()
+    assert client._create_delta_table.call_count == 1
+
+
+def test_max_table_age_failed_rebuild_preserves_state(
+    temp_delta_table_uri, mocker
+):
+    now = 100.0
+    mocker.patch('deltabridge.client.time.monotonic', side_effect=lambda: now)
+    client = DeltaTableClient(
+        table_uri=temp_delta_table_uri,
+        storage_options_fn=lambda: {'token': 'same'},
+        max_table_age=timedelta(seconds=60),
+    )
+    original_table = client._delta_table
+    rebuilt_table = mocker.Mock(spec=DeltaTable)
+    mocker.patch.object(
+        client,
+        '_create_delta_table',
+        side_effect=[ConnectionError('transient'), rebuilt_table],
+    )
+
+    now = 160.0
+    with pytest.raises(ConnectionError):
+        client.load_as_delta()
+    assert client._delta_table is original_table
+    assert client._table_created_at == 100.0
+
+    # Next call still sees the table as expired and retries the rebuild
+    now = 161.0
+    assert client.load_as_delta() is rebuilt_table
+    assert client._table_created_at == 161.0
     assert client._create_delta_table.call_count == 2
